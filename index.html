@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>弗里德曼宇宙演化 Friedmann Universe Solver</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;background:#070b18;color:#e8ecf8;line-height:1.55}
+header{padding:28px 18px 10px;max-width:1100px;margin:auto}h1{margin:0;font-size:clamp(26px,5vw,44px)}h1 span{color:#8ab4ff;font-size:.55em;display:block;letter-spacing:.04em}
+.sub{color:#aeb9d4;max-width:760px}main{max-width:1100px;margin:auto;padding:12px 18px 30px;display:grid;gap:16px}
+.card{background:linear-gradient(160deg,#121a33,#0d1328);border:1px solid #26335c;border-radius:16px;padding:18px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}.ctl label{display:flex;justify-content:space-between;font-size:14px;color:#c6d0ec}
+input[type=range]{width:100%;accent-color:#ffb454}button{background:#1d2a52;color:#e8ecf8;border:1px solid #3a4c86;border-radius:999px;padding:8px 14px;cursor:pointer;margin:3px}button:hover,button.on{background:#ffb454;color:#201304;border-color:#ffb454}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.stat{background:#0a1022;border:1px solid #22305a;border-radius:12px;padding:12px}.stat b{display:block;font-size:20px;color:#ffd28a}.stat span{font-size:12px;color:#9fb0d8}
+canvas{width:100%;height:320px;display:block;background:#080e20;border-radius:12px}h2{margin:4px 0 10px;font-size:19px}.note{color:#9fb0d8;font-size:13px}code{color:#ffd28a}
+footer{max-width:1100px;margin:auto;padding:0 18px 34px;color:#8d9cc0;font-size:13px}
+@media(max-width:560px){canvas{height:240px}}
+</style></head><body>
+<header><h1>弗里德曼宇宙演化 <span>FRIEDMANN UNIVERSE SOLVER</span></h1>
+<p class="sub">數值積分弗里德曼方程式：輻射、物質、曲率與宇宙常數如何決定宇宙年齡、距離與粒子視界。調整參數，即時重算。</p></header>
+<main>
+<section class="card"><h2>宇宙學參數</h2>
+<div><button data-preset="planck" class="on">Planck ΛCDM</button><button data-preset="eds">Einstein–de Sitter</button><button data-preset="milne">Milne（空宇宙）</button><button data-preset="desitter">de Sitter</button><button data-preset="closed">封閉宇宙</button></div>
+<div class="grid" style="margin-top:12px">
+<div class="ctl"><label>H₀（km/s/Mpc）<b id="v-h0"></b></label><input id="in-h0" type="range" min="40" max="100" step="0.1" value="67.4"></div>
+<div class="ctl"><label>Ω<sub>m</sub> 物質<b id="v-om"></b></label><input id="in-om" type="range" min="0" max="1.5" step="0.005" value="0.315"></div>
+<div class="ctl"><label>Ω<sub>Λ</sub> 暗能量<b id="v-ode"></b></label><input id="in-ode" type="range" min="0" max="1.2" step="0.005" value="0.685"></div>
+<div class="ctl"><label>Ω<sub>r</sub> ×10⁻⁴ 輻射<b id="v-or"></b></label><input id="in-or" type="range" min="0" max="10" step="0.05" value="0.92"></div>
+<div class="ctl"><label>紅移 z<b id="v-z"></b></label><input id="in-z" type="range" min="0" max="5" step="0.01" value="1"></div>
+</div><p class="note">Ω<sub>k</sub> = 1 − Ω<sub>m</sub> − Ω<sub>Λ</sub> − Ω<sub>r</sub>（正值＝開放、負值＝封閉）。方程式：E(z)² = Ω<sub>r</sub>(1+z)⁴ + Ω<sub>m</sub>(1+z)³ + Ω<sub>k</sub>(1+z)² + Ω<sub>Λ</sub>。</p></section>
+
+<section class="card"><h2>計算結果</h2><div class="stats" id="stats"></div>
+<p class="note" id="verdict"></p></section>
+
+<section class="card"><h2>尺度因子 a(t) 與距離—紅移關係</h2><canvas id="cv1" width="1000" height="420"></canvas>
+<p class="note">左：a 隨宇宙時間（Gyr）；右：共動距離 D<sub>C</sub>、光度距離 D<sub>L</sub>、角直徑距離 D<sub>A</sub>（Mpc）對紅移。D<sub>A</sub> 在 z≈1.6 附近達到最大後下降——同一物理大小的天體在更高紅移看起來反而更大。</p></section>
+
+<section class="card"><h2>方法（教學模型）</h2>
+<p class="note">年齡 t₀ = ∫₀¹ da ⁄ √[Ω<sub>r</sub>/a² + Ω<sub>m</sub>/a + Ω<sub>k</sub> + Ω<sub>Λ</sub>a²] ⁄ H₀，以代換 a=u² 消除 a→0 的奇異導數後用 Simpson 法則積分；共動距離 D<sub>C</sub> = (c/H₀)∫₀<sup>z</sup> dz′/E(z′)；橫向共動距離依曲率取 sinh／線性／sin；粒子視界為 D<sub>C</sub>(z→∞)。暗能量假設 w=−1、輻射含微中子近似，屬<b>教學模型</b>，精密宇宙學請用完整 Boltzmann 求解器。</p></section>
+</main>
+<footer>免責聲明：本頁為非營利教育用途的互動教學模型，所有數值為近似計算（示意），不構成研究級宇宙學結論。參數預設值僅供教學參考。</footer>
+<script>
+"use strict";
+var C_KMS=299792.458, MPC_KM=3.0856775814913673e19, GYR_S=365.25*86400*1e9;
+var state={H0:67.4,Om:0.315,Ode:0.685,Or:0.92e-4,z:1};
+function Ok(p){return 1-p.Om-p.Ode-p.Or;}
+function E(z,p){p=p||state;var s=1+z;return Math.sqrt(Math.max(0,p.Or*s*s*s*s+p.Om*s*s*s+Ok(p)*s*s+p.Ode));}
+function hubbleTimeGyr(H0){return MPC_KM/(H0*GYR_S);} /* 1/H0 in Gyr */
+function simpson(f,a,b,n){if(n%2)n++;var h=(b-a)/n,s=f(a)+f(b);for(var i=1;i<n;i++)s+=f(a+i*h)*(i%2?4:2);return s*h/3;}
+/* age integral with a=u^2: t = (1/H0) ∫0^1 2u^3/sqrt(Or+Om u^2+Ok u^4+Ode u^8) du */
+function ageIntegral(p,amax){var umax=Math.sqrt(amax==null?1:amax),ok=Ok(p);
+ return simpson(function(u){var d=p.Or+p.Om*u*u+ok*u*u*u*u+p.Ode*Math.pow(u,8);return d>0?2*u*u*u/Math.sqrt(d):0;},0,umax,4000);}
+function ageGyr(p){p=p||state;return ageIntegral(p,1)*hubbleTimeGyr(p.H0);}
+function ageAtAGyr(a,p){p=p||state;return ageIntegral(p,a)*hubbleTimeGyr(p.H0);}
+function lookbackGyr(z,p){p=p||state;if(z<=0)return 0;return simpson(function(x){return 1/((1+x)*E(x,p));},0,z,2000)*hubbleTimeGyr(p.H0);}
+function comovingDistance(z,p){p=p||state;if(z<=0)return 0;return (C_KMS/p.H0)*simpson(function(x){return 1/E(x,p);},0,z,Math.max(400,Math.ceil(z*800)));}
+function transverseDistance(z,p){p=p||state;var dc=comovingDistance(z,p),ok=Ok(p),dh=C_KMS/p.H0;
+ if(Math.abs(ok)<1e-9)return dc;var s=Math.sqrt(Math.abs(ok));
+ return ok>0?dh/s*Math.sinh(s*dc/dh):dh/s*Math.sin(s*dc/dh);}
+function luminosityDistance(z,p){return (1+z)*transverseDistance(z,p);}
+function angularDiameterDistance(z,p){return transverseDistance(z,p)/(1+z);}
+function distanceModulus(z,p){var dl=luminosityDistance(z,p);return dl>0?5*Math.log10(dl)+25:NaN;} /* dl in Mpc */
+function particleHorizon(p){p=p||state;var ok=Ok(p);
+ /* chi = (c/H0) ∫0^1 2u du/sqrt(Or+Om u^2+Ok u^4+Ode u^8), a=u^2 */
+ return (C_KMS/p.H0)*simpson(function(u){var d=p.Or+p.Om*u*u+ok*Math.pow(u,4)+p.Ode*Math.pow(u,8);return d>0?2*u/Math.sqrt(d):0;},0,1,4000);}
+function deceleration(p){p=p||state;return 0.5*p.Om+p.Or-p.Ode;} /* q0 */
+function computeAll(p){p=p||state;return{Ok:Ok(p),age:ageGyr(p),hubbleTime:hubbleTimeGyr(p.H0),
+ lookback:lookbackGyr(p.z,p),Dc:comovingDistance(p.z,p),Dm:transverseDistance(p.z,p),
+ DL:luminosityDistance(p.z,p),DA:angularDiameterDistance(p.z,p),mu:distanceModulus(p.z,p),
+ horizon:particleHorizon(p),q0:deceleration(p),Hz:p.H0*E(p.z,p)};}
+function fmt(x,d){return isFinite(x)?x.toLocaleString("en-US",{maximumFractionDigits:d==null?2:d,minimumFractionDigits:0}):"—";}
+function draw(){
+ var r=computeAll();
+ var items=[[fmt(r.age,2)+" Gyr","宇宙年齡 t₀"],[fmt(r.hubbleTime,2)+" Gyr","哈伯時間 1/H₀"],
+ [fmt(r.Ok,4),"Ωk（曲率）"],[fmt(r.q0,3),"減速參數 q₀"],[fmt(r.lookback,2)+" Gyr","z="+state.z+" 回望時間"],
+ [fmt(r.Dc,0)+" Mpc","共動距離 DC"],[fmt(r.DL,0)+" Mpc","光度距離 DL"],[fmt(r.DA,0)+" Mpc","角直徑距離 DA"],
+ [fmt(r.mu,2)+" mag","距離模數 μ"],[fmt(r.horizon,0)+" Mpc","粒子視界（共動）"],
+ [fmt(r.horizon*3.26156/1000,1)+" Glyr","粒子視界（光年換算）"],[fmt(r.Hz,1),"H(z) km/s/Mpc"]];
+ document.getElementById("stats").innerHTML=items.map(function(i){return '<div class="stat"><b>'+i[0]+'</b><span>'+i[1]+'</span></div>';}).join("");
+ document.getElementById("verdict").textContent=r.q0<0?"q₀ < 0：宇宙目前正在加速膨脹（暗能量主導）。":"q₀ ≥ 0：宇宙目前減速膨脹（物質／輻射主導）。";
+ ["h0","om","ode","or","z"].forEach(function(k){});
+ document.getElementById("v-h0").textContent=state.H0.toFixed(1);
+ document.getElementById("v-om").textContent=state.Om.toFixed(3);
+ document.getElementById("v-ode").textContent=state.Ode.toFixed(3);
+ document.getElementById("v-or").textContent=(state.Or*1e4).toFixed(2);
+ document.getElementById("v-z").textContent=state.z.toFixed(2);
+ plot();
+}
+function plot(){
+ var cv=document.getElementById("cv1");if(!cv)return;var ctx=null;
+ try{ctx=cv.getContext&&cv.getContext("2d");}catch(e){ctx=null;}if(!ctx)return;
+ var W=cv.width,H=cv.height;ctx.clearRect(0,0,W,H);
+ function panel(x0,w,title,series,xmax,ymax,xl){
+  ctx.strokeStyle="#33477e";ctx.strokeRect(x0,34,w,H-84);
+  ctx.fillStyle="#c6d0ec";ctx.font="15px sans-serif";ctx.fillText(title,x0+8,22);
+  ctx.fillText(xl,x0+w-70,H-26);ctx.fillText(fmt(ymax,ymax<3?2:0),x0+4,48);
+  series.forEach(function(s){ctx.strokeStyle=s[1];ctx.lineWidth=2.4;ctx.beginPath();
+   s[0].forEach(function(pt,i){var X=x0+pt[0]/xmax*w,Y=34+(H-84)*(1-pt[1]/ymax);i?ctx.lineTo(X,Y):ctx.moveTo(X,Y);});
+   ctx.stroke();ctx.fillStyle=s[1];ctx.fillText(s[2],x0+10,54+series.indexOf(s)*18);});
+ }
+ var age=ageGyr(state),at=[];for(var i=0;i<=60;i++){var a=i/60;at.push([ageAtAGyr(Math.max(a,1e-6),state),a]);}
+ var dc=[],dl=[],da=[],zmax=5,ymax=1;
+ for(var j=0;j<=50;j++){var z=zmax*j/50;var c=comovingDistance(z,state),l=luminosityDistance(z,state),d=angularDiameterDistance(z,state);
+  dc.push([z,c]);dl.push([z,l]);da.push([z,d]);ymax=Math.max(ymax,l);}
+ panel(46,W/2-70,"a(t) 尺度因子",[[at,"#ffb454","a(t)"]],Math.max(age,0.1),1,"t (Gyr)");
+ panel(W/2+30,W/2-76,"距離—紅移",[[dc,"#8ab4ff","DC"],[dl,"#ff8ab0","DL"],[da,"#7ee2a8","DA"]],zmax,ymax,"z");
+}
+function syncInputs(){document.getElementById("in-h0").value=state.H0;document.getElementById("in-om").value=state.Om;
+ document.getElementById("in-ode").value=state.Ode;document.getElementById("in-or").value=state.Or*1e4;document.getElementById("in-z").value=state.z;}
+function bind(id,key,scale){var el=document.getElementById(id);if(el)el.addEventListener("input",function(){state[key]=parseFloat(el.value)*(scale||1);draw();});}
+bind("in-h0","H0");bind("in-om","Om");bind("in-ode","Ode");bind("in-or","Or",1e-4);bind("in-z","z");
+var PRESETS={planck:{H0:67.4,Om:0.315,Ode:0.685,Or:0.92e-4},eds:{H0:70,Om:1,Ode:0,Or:0},
+ milne:{H0:70,Om:0,Ode:0,Or:0},desitter:{H0:70,Om:0,Ode:1,Or:0},closed:{H0:70,Om:1.2,Ode:0.2,Or:0}};
+Array.prototype.forEach.call(document.querySelectorAll("[data-preset]"),function(b){
+ b.addEventListener("click",function(){var p=PRESETS[b.getAttribute("data-preset")];if(!p)return;
+  Object.keys(p).forEach(function(k){state[k]=p[k];});syncInputs();
+  Array.prototype.forEach.call(document.querySelectorAll("[data-preset]"),function(x){x.classList.toggle("on",x===b);});draw();});});
+function setParams(p){Object.keys(p).forEach(function(k){state[k]=p[k];});syncInputs();draw();return computeAll();}
+window.__app={state:state,E:E,Ok:Ok,ageGyr:ageGyr,ageAtAGyr:ageAtAGyr,lookbackGyr:lookbackGyr,
+ comovingDistance:comovingDistance,transverseDistance:transverseDistance,luminosityDistance:luminosityDistance,
+ angularDiameterDistance:angularDiameterDistance,distanceModulus:distanceModulus,particleHorizon:particleHorizon,
+ hubbleTimeGyr:hubbleTimeGyr,deceleration:deceleration,computeAll:computeAll,setParams:setParams,PRESETS:PRESETS};
+draw();
+</script></body></html>
